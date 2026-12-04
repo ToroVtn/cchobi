@@ -24,21 +24,42 @@ func (r rect) contains(x, y int) bool { return x >= r.x && x < r.x+r.w && y >= r
 
 // pickWindow: of the windows (their titles and classes), the one to focus for a session in
 // project: a VS Code one if vscode, otherwise anything but; failing that, any with project in its
-// title. -1 if none.
+// title. Between those alike, one with project as a whole word wins over one that only contains
+// it ("umbriel" over "cchobi — umbriel.go"). -1 if none.
 func pickWindow(titles, classes []string, project string, vscode bool) int {
-	first := -1
+	best, bestScore := -1, -1
 	for i, t := range titles {
-		if !strings.Contains(t, project) {
+		score := 0
+		if wholeWord(t, project) {
+			score++
+		} else if !strings.Contains(t, project) {
 			continue
 		}
 		if strings.Contains(strings.ToLower(classes[i]), "code") == vscode {
-			return i
+			score += 2
 		}
-		if first < 0 {
-			first = i
+		if score > bestScore {
+			best, bestScore = i, score
 		}
 	}
-	return first
+	return best
+}
+
+// wholeWord: word is in s with nothing but the ends, spaces or a / on either side of it.
+func wholeWord(s, word string) bool {
+	edge := func(r byte) bool { return r == ' ' || r == '/' }
+	for i := 0; word != ""; {
+		j := strings.Index(s[i:], word)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(word)
+		if (start == 0 || edge(s[start-1])) && (end == len(s) || edge(s[end])) {
+			return true
+		}
+		i = start + 1
+	}
+	return false
 }
 
 // workAreas: each screen's usable area (minus its panels), as layout reports it.

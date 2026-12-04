@@ -42,7 +42,7 @@ func TestPickWindow(t *testing.T) {
 		project string
 		vscode  bool
 		want    int
-	}{{"cchobi", true, 2}, {"cchobi", false, 1}, {"other", true, 0}, {"nope", false, -1}} {
+	}{{"cchobi", true, 2}, {"cchobi", false, 1}, {"other", true, 0}, {"nope", false, -1}, {"chob", false, 1}} {
 		if got := pickWindow(titles, classes, c.project, c.vscode); got != c.want {
 			t.Errorf("pickWindow(%q, vscode=%v) = %d, want %d", c.project, c.vscode, got, c.want)
 		}
@@ -72,3 +72,13 @@ func TestUmbriel(t *testing.T) {
 	}
 }
 
+// Zed's titles: a project whose name is inside another window's file name still gets its own window.
+func TestPickWindowWholeWord(t *testing.T) {
+	titles := []string{"cchobi — umbriel.go", "jornada-flex — AsignarGrupos.tsx", "umbriel"}
+	classes := []string{"dev.zed.Zed", "dev.zed.Zed", "dev.zed.Zed"}
+	for project, want := range map[string]int{"umbriel": 2, "cchobi": 0, "jornada-flex": 1} {
+		if got := pickWindow(titles, classes, project, false); got != want {
+			t.Errorf("pickWindow(%q) = %d, want %d", project, got, want)
+		}
+	}
+}
