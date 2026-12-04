@@ -203,6 +203,7 @@ type Plant struct {
 	held     *Prop // a dry leaf you've pulled off and are holding
 	pluck    func(k int) *Prop
 	release  func(*Prop)
+	menu     func() // right-click: offer to replant it
 }
 
 func newPlant(s *Sheet, g *Garden) *Plant {
@@ -275,6 +276,10 @@ func (p *Plant) hold(rx, ry int) {
 }
 
 func (p *Plant) onPress(button, rx, ry, x, y int) {
+	if button == 3 {
+		p.menu()
+		return
+	}
 	if k := p.dryLeafAt(x, y); button == 1 && k >= 0 {
 		p.held = p.pluck(k) // pull it off: it comes away in your hand
 		p.hold(rx, ry)
@@ -391,7 +396,7 @@ type Flight struct { // a leaf falling or flying through the air
 
 type Pet struct {
 	sheet                                        *Sheet
-	win, bubble                                  *Win
+	win, bubble, replantBubble                   *Win
 	cushion, can, bin                            *Prop
 	plant                                        *Plant
 	card                                         *Card
@@ -417,6 +422,7 @@ type Pet struct {
 	hearts                                       []heart
 	windows                                      []rect // open windows, bottom to top, to perch on and rub against; refreshed in the background
 	bubbleKey, tooltip                           string
+	replantOffer                                 int // which offer the replant bubble is, so an old timeout leaves a new one be
 	activity                                     *Activity
 	x, y                                         float64      // her sprite's top left on screen
 	route                                        [][2]float64 // where she steps from screen to screen on her way somewhere
@@ -452,7 +458,15 @@ func newPet(s *Sheet, g *Garden, muted map[string][]string) *Pet {
 	p.win.leave = func() { p.hover = false }
 	p.bubble.press = p.onBubble
 	p.plant.pluck, p.plant.release = p.pluckLeaf, func(leaf *Prop) { p.glide(leaf, nil, true) }
-	p.plant.clicked = p.water // a click on the plant (left or right) waters it
+	p.plant.clicked = func() { p.replantBubble.hide(); p.water() } // a click on the plant waters it
+	p.plant.menu = p.offerReplant
+	p.replantBubble = newWin(1, 1)
+	p.replantBubble.press = func(button, _, _, _, _ int) {
+		p.replantBubble.hide()
+		if button == 1 {
+			p.replant()
+		}
+	}
 	p.cushion.dropped = func() { p.raise(); p.save() }
 	p.plant.dropped = p.cushion.dropped
 	return p
@@ -1463,23 +1477,52 @@ func (p *Pet) renderBubble() {
 			text = string(r[:len(r)*9/10]) + "…"
 			lines = wrap(text, 436)
 		}
-		width := 0
-		for _, line := range lines {
-			width = max(width, textWidth(line))
-		}
-		w, h := width+20, len(lines)*lineHeight()+14
-		p.bubble.resize(w, h+11)
-		clear(p.bubble.img)
-		box(p.bubble.img, 0, 0, w, h, accent) // terminal-style box: dark glass, amber hairline and text
-		tail(p.bubble.img, w/2, h-1, accent)
-		drawText(p.bubble.img, lines, 10, 7, accent)
-		p.bubble.flush()
+		drawBubble(p.bubble, lines)
 	}
 	p.bubble.move(int(p.x)+p.win.w/2-p.bubble.w/2, int(p.y)-10-(p.bubble.h-11))
 	if !p.bubble.shown {
 		p.bubble.show()
 		p.bubble.raise()
 	}
+}
+
+// drawBubble: lines of text in a speech bubble, its tail pointing down from the middle.
+func drawBubble(win *Win, lines []string) {
+	width := 0
+	for _, line := range lines {
+		width = max(width, textWidth(line))
+	}
+	w, h := width+20, len(lines)*lineHeight()+14
+	win.resize(w, h+11)
+	clear(win.img)
+	box(win.img, 0, 0, w, h, accent) // terminal-style box: dark glass, amber hairline and text
+	tail(win.img, w/2, h-1, accent)
+	drawText(win.img, lines, 10, 7, accent)
+	win.flush()
+}
+
+// offerReplant: a bubble over the plant; click it to replant. It goes away by itself after a while.
+func (p *Pet) offerReplant() {
+	b := p.replantBubble
+	drawBubble(b, []string{"Replant"})
+	b.move(p.plant.x+p.plant.w/2-b.w/2, p.plant.y-b.h)
+	b.show()
+	b.raise()
+	p.replantOffer++
+	offer := p.replantOffer
+	later(6*time.Second, func() {
+		if offer == p.replantOffer { // not a newer offer's bubble
+			b.hide()
+		}
+	})
+}
+
+// replant: the plant comes back healthy, in fresh soil.
+func (p *Pet) replant() {
+	p.garden.replant(unixNow())
+	p.plant.sway = []int{1, 1, 2, 2, 1, 1, 2, 2} // the leaves perk up
+	p.gardenTick()                               // the tray's tooltip: just watered
+	p.save()
 }
 
 // ---- mouse ----

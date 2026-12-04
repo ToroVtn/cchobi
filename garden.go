@@ -54,6 +54,14 @@ func newGarden(saved *Garden, leaves int, dryOrder []int, now float64) *Garden {
 
 func (g *Garden) water(now float64) { g.Watered = now }
 
+// replant: a healthy plant in fresh soil (an empty pot), just watered. Leaves that already fell
+// to the floor stay where they are.
+func (g *Garden) replant(now float64) {
+	fallen := g.Fallen
+	*g = *newGarden(nil, len(g.Leaves), g.dryOrder, now)
+	g.Fallen = fallen
+}
+
 // update catches up with the time that's passed (also while the pet wasn't running).
 // Returns the indexes of leaves that have just fallen off.
 func (g *Garden) update(now float64) []int {

@@ -59,7 +59,8 @@ She sleeps on her cushion, which squishes when she lands. You can drag it anywhe
 
 ### Her plant
 
-- **Watering:** click the plant (left or right) to water it. A watering can pours for as long as its sound plays. You can also drag the plant around.
+- **Watering:** click the plant to water it. A watering can pours for as long as its sound plays. You can also drag the plant around.
+- **Replanting:** right-click the plant, then click the bubble that pops up: it's back to full health in fresh soil, just watered.
 - **Drying:** about every 4 hours (± 30 min, at random) the plant checks on itself:
   - If it wasn't watered in the 2 hours before the check, its oldest green leaf dries.
   - If it was watered, a lost leaf grows back.

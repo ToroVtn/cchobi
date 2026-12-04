@@ -77,3 +77,16 @@ func TestGarden(t *testing.T) {
 	}
 	check(lo >= 3.5*h && hi <= 4.5*h && hi-lo > 0.5*h, "jitter")
 }
+
+func TestReplant(t *testing.T) {
+	g := newGarden(nil, 4, []int{0, 1, 2, 3}, 0)
+	g.Leaves[0], g.Leaves[1] = Leaf{State: "dry", Falls: 10}, Leaf{State: "gone"}
+	g.Pot, g.Fallen = 2, [][2]int{{5, 6}}
+	g.replant(100)
+	if g.count("green") != 4 || g.Pot != 0 || g.Watered != 100 || g.NextCheck <= 100 {
+		t.Errorf("replanted: %+v", g)
+	}
+	if len(g.Fallen) != 1 || len(g.dryOrder) != 4 {
+		t.Errorf("lost the fallen leaves or the drying order: %+v", g)
+	}
+}
