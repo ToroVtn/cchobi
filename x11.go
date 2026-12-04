@@ -9,6 +9,8 @@ package main
 
 import (
 	"image"
+	"os"
+	"time"
 
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/randr"
@@ -65,6 +67,50 @@ type Win struct {
 	release    func(button, rx, ry int)
 	motion     func(rx, ry, x, y int)
 	leave      func()
+	standIn    *Win // while a button is held on it, on umbriel: what's seen, and moves (see frozenGrab)
+	held       bool // a button's down on it: it stays put, and its stand-in moves
+	blanked    bool // held and gone see-through, now that its stand-in has moved away from it
+}
+
+// frozenGrab: umbriel, while a button is held, gives the pointer relative to where the window
+// was when it went down, even once the window has moved; XWayland adds where it is now, and
+// clamps that to the screen, so a dragged window runs off and then gets stuck short of the
+// pointer. So there the held window stays put (see-through) while a stand-in shows it moving.
+var frozenGrab = os.Getenv("UMBRIEL_SOCKET") != ""
+
+// hold: a button went down on it. A stand-in, the same picture in the same place, appears over
+// it; it only goes see-through once the stand-in moves (so there's no frame with neither shown).
+func (w *Win) hold() {
+	w.held, w.blanked = true, false
+	if w.standIn != nil { // still there from the last time it was let go
+		return
+	}
+	s := newWin(w.w, w.h)
+	s.setShape(nil) // the pointer goes through it: it's still the held window that gets it
+	s.x, s.y = w.x, w.y
+	xproto.ConfigureWindow(X, s.id, xproto.ConfigWindowX|xproto.ConfigWindowY, []uint32{uint32(int32(w.x)), uint32(int32(w.y))})
+	copy(s.img.Pix, w.img.Pix)
+	if w.shown {
+		s.show()
+		s.raise()
+	}
+	w.standIn = s
+}
+
+// letGo: the button's up. It jumps to where its stand-in got to; the stand-in stays a moment,
+// moving and drawn along with it, so it's there until the window shows up in its new place.
+func (w *Win) letGo() {
+	w.held, w.blanked = false, false
+	xproto.ConfigureWindow(X, w.id, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowStackMode,
+		[]uint32{uint32(int32(w.x)), uint32(int32(w.y)), xproto.StackModeAbove})
+	w.flush()
+	s := w.standIn
+	later(150*time.Millisecond, func() {
+		if w.standIn == s && !w.held { // not held again meanwhile
+			s.destroy()
+			w.standIn = nil
+		}
+	})
 }
 
 func newWin(w, h int) *Win {
@@ -86,6 +132,9 @@ func (w *Win) resize(width, height int) {
 	if width == w.w && height == w.h {
 		return
 	}
+	if w.standIn != nil {
+		w.standIn.resize(width, height)
+	}
 	w.w, w.h = width, height
 	w.img = image.NewRGBA(image.Rect(0, 0, width, height))
 	xproto.ConfigureWindow(X, w.id, xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{uint32(width), uint32(height)})
@@ -96,6 +145,16 @@ func (w *Win) move(x, y int) {
 		return
 	}
 	w.x, w.y = x, y
+	if w.standIn != nil {
+		w.standIn.move(x, y)
+	}
+	if w.held {
+		if !w.blanked && w.shown {
+			put(w.id, image.NewRGBA(image.Rect(0, 0, w.w, w.h)), &w.upload)
+			w.blanked = true
+		}
+		return
+	}
 	xproto.ConfigureWindow(X, w.id, xproto.ConfigWindowX|xproto.ConfigWindowY, []uint32{uint32(int32(x)), uint32(int32(y))})
 }
 
@@ -112,13 +171,24 @@ func (w *Win) hide() {
 		w.shown = false
 		xproto.UnmapWindow(X, w.id)
 	}
+	if w.standIn != nil { // hidden while held (a click that hides it) ends the hold: X ends its grab, so no release comes
+		w.standIn.destroy()
+		w.standIn, w.held, w.blanked = nil, false, false
+	}
 }
 
 func (w *Win) raise() {
 	xproto.ConfigureWindow(X, w.id, xproto.ConfigWindowStackMode, []uint32{xproto.StackModeAbove})
+	if w.standIn != nil {
+		w.standIn.raise()
+	}
 }
 
 func (w *Win) destroy() {
+	if w.standIn != nil {
+		w.standIn.destroy()
+		w.standIn = nil
+	}
 	delete(wins, w.id)
 	xproto.DestroyWindow(X, w.id)
 }
@@ -132,23 +202,35 @@ func (w *Win) setShape(rects []rect) {
 	shape.Rectangles(X, shape.SoSet, shape.SkInput, xproto.ClipOrderingUnsorted, w.id, 0, 0, xr)
 }
 
-// flush sends the picture to the screen, in strips that fit in an X request.
+// flush sends the picture to the screen (to the stand-in's window, while it's held).
 func (w *Win) flush() {
 	if !w.shown {
 		return
 	}
-	pix := w.img.Pix
-	if len(w.upload) != len(pix) {
-		w.upload = make([]byte, len(pix))
+	if s := w.standIn; s != nil {
+		copy(s.img.Pix, w.img.Pix)
+		s.flush()
 	}
+	if !w.blanked {
+		put(w.id, w.img, &w.upload)
+	}
+}
+
+// put draws a picture into a window, in strips that fit in an X request (upload: a buffer to reuse).
+func put(id xproto.Window, img *image.RGBA, upload *[]byte) {
+	pix, w, h := img.Pix, img.Rect.Dx(), img.Rect.Dy()
+	if len(*upload) != len(pix) {
+		*upload = make([]byte, len(pix))
+	}
+	up := *upload
 	for i := 0; i < len(pix); i += 4 { // RGBA -> X's BGRA
-		w.upload[i], w.upload[i+1], w.upload[i+2], w.upload[i+3] = pix[i+2], pix[i+1], pix[i], pix[i+3]
+		up[i], up[i+1], up[i+2], up[i+3] = pix[i+2], pix[i+1], pix[i], pix[i+3]
 	}
-	stride, rows := w.w*4, max(1, 60000/(w.w*4))
-	for y := 0; y < w.h; y += rows {
-		n := min(rows, w.h-y)
-		xproto.PutImage(X, xproto.ImageFormatZPixmap, xproto.Drawable(w.id), gc, uint16(w.w), uint16(n),
-			0, int16(y), 0, 32, w.upload[y*stride:(y+n)*stride])
+	stride, rows := w*4, max(1, 60000/(w*4))
+	for y := 0; y < h; y += rows {
+		n := min(rows, h-y)
+		xproto.PutImage(X, xproto.ImageFormatZPixmap, xproto.Drawable(id), gc, uint16(w), uint16(n),
+			0, int16(y), 0, 32, up[y*stride:(y+n)*stride])
 	}
 }
 
@@ -170,18 +252,32 @@ func windowEvents() <-chan func() {
 	return events
 }
 
+// buttons: the mouse buttons that can hold a window, in an event's State.
+const buttons = uint16(xproto.KeyButMaskButton1 | xproto.KeyButMaskButton2 | xproto.KeyButMaskButton3)
+
 // dispatch hands an X event to the window it's for.
 func dispatch(ev xgb.Event) {
 	switch e := ev.(type) {
 	case xproto.ButtonPressEvent:
 		if w := wins[e.Event]; w != nil && w.press != nil {
+			if frozenGrab && w.standIn == nil {
+				w.hold()
+			}
 			w.press(int(e.Detail), int(e.RootX), int(e.RootY), int(e.EventX), int(e.EventY))
 		}
 	case xproto.ButtonReleaseEvent:
-		if w := wins[e.Event]; w != nil && w.release != nil {
-			w.release(int(e.Detail), int(e.RootX), int(e.RootY))
+		if w := wins[e.Event]; w != nil {
+			if w.held && e.State&buttons&^(xproto.KeyButMaskButton1<<(e.Detail-1)) == 0 {
+				w.letGo() // the last button held is up
+			}
+			if w.release != nil {
+				w.release(int(e.Detail), int(e.RootX), int(e.RootY))
+			}
 		}
 	case xproto.MotionNotifyEvent:
+		if w := wins[e.Event]; w != nil && w.held && e.State&buttons == 0 {
+			w.letGo() // its release went somewhere else: no button's down any more
+		}
 		if w := wins[e.Event]; w != nil && w.motion != nil {
 			w.motion(int(e.RootX), int(e.RootY), int(e.EventX), int(e.EventY))
 		}

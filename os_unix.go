@@ -61,6 +61,8 @@ func desktop() (func() (windows, areas []rect), func(project string, vscode bool
 	switch {
 	case os.Getenv("SWAYSOCK") != "":
 		return swayLayout, swayFocus
+	case os.Getenv("UMBRIEL_SOCKET") != "":
+		return umbrielLayout, umbrielFocus
 	case strings.Contains(os.Getenv("XDG_CURRENT_DESKTOP"), "KDE") || os.Getenv("KDE_FULL_SESSION") != "":
 		return kwinLayout, kwinFocus
 	case os.Getenv("WAYLAND_DISPLAY") == "": // plain X11: any window manager that speaks EWMH
@@ -111,6 +113,8 @@ func requirements() [][2]string {
 	switch {
 	case os.Getenv("SWAYSOCK") != "":
 		return [][2]string{{"swaymsg", "knowing where windows are, on sway"}}
+	case os.Getenv("UMBRIEL_SOCKET") != "":
+		return [][2]string{{"umbriel", "knowing where windows are, on umbriel"}}
 	case strings.Contains(os.Getenv("XDG_CURRENT_DESKTOP"), "KDE"):
 		return [][2]string{{"journalctl", "knowing where windows are, on KDE"}}
 	}

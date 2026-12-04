@@ -107,6 +107,7 @@ Her sounds live in `~/.cchobi/`. The first time she runs, she puts her default s
 | One of the desktops below | Knowing where windows and panels are (to perch on and rub against), and focusing a session's window. Elsewhere (GNOME, niri, Hyprland for now) she still works, just without those. |
 | &nbsp;&nbsp;KDE Plasma 6 | Scripts run in KWin over D-Bus, read back with `journalctl` |
 | &nbsp;&nbsp;sway | `swaymsg` |
+| &nbsp;&nbsp;umbriel | `umbriel windows` / `outputs` (Noctalia, its shell, hosts her tray icon) |
 | &nbsp;&nbsp;any X11 window manager that speaks EWMH (Xfce, Openbox, i3...) | Nothing extra |
 | &nbsp;&nbsp;Windows | Nothing extra |
 | `paplay` and `pactl` (PulseAudio or PipeWire) | Her sounds, on Linux. The installer installs them if they're missing. |
@@ -164,7 +165,7 @@ Add the hook to `~/.claude/settings.json` for each of these events: `SessionStar
 | `garden.go` | The plant's rules, with no drawing. `garden_test.go` checks them; `cat_test.go` checks which window edges she can reach. |
 | `x11.go` | Her windows, directly on X11, with no toolkit. Each thing of hers is a borderless see-through window that only catches the mouse where something is drawn. The only file that draws on screen. |
 | `draw.go` | The sprite sheet, boxes and text, drawn into plain images |
-| `desktop.go` | Screens, and picking which desktop she asks where windows are: `kwin.go` (KDE), `sway.go`, `ewmh.go` (any X11 window manager). `desktop_test.go` checks the sway parsing. |
+| `desktop.go` | Screens, and picking which desktop she asks where windows are: `kwin.go` (KDE), `sway.go`, `umbriel.go`, `ewmh.go` (any X11 window manager). `desktop_test.go` checks the sway and umbriel parsing. |
 | `win32_windows.go` | `x11.go` and the desktop's file in one, for Windows: her windows (layered, per-pixel alpha), the screens, and finding and focusing other windows |
 | `os_unix.go`, `os_windows.go` | Playing sounds (paplay; on Windows, waveOut), starting detached, picking the desktop, and installing (where, the menu entry, what to install), per OS |
 | `install.go` | `cchobi install` / `uninstall`, which every install route runs: copying her into place, the menu entry, the Claude Code hooks. `install_test.go` checks the hook editing keeps everything else. A binary named `cchobi-setup` installs itself when started. |

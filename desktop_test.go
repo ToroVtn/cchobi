@@ -48,3 +48,27 @@ func TestPickWindow(t *testing.T) {
 		}
 	}
 }
+
+// Umbriel's scrolling layout: Zed's column sits past the end of DP-3 (inside HDMI's space), so it
+// must not count; the floating window goes last, and a minimized one not at all.
+func TestUmbriel(t *testing.T) {
+	wins := []umbrielWindow{
+		{ID: "a", Output: "DP-3", X: 8, Y: 8, W: 2544, H: 1390, Visible: true},
+		{ID: "b", Output: "DP-3", X: 2562, Y: 8, W: 2544, H: 1390, Visible: true},
+		{ID: "c", Output: "DP-3", X: 100, Y: 100, W: 300, H: 200, Visible: true, Floating: true},
+		{ID: "d", Output: "DP-3", X: 0, Y: 0, W: 10, H: 10, Visible: true, Minimized: true},
+		{ID: "e", Output: "HDMI-A-1", X: 2560, Y: 230, W: 1000, H: 500, Visible: true},
+	}
+	dp := umbrielOutput{Name: "DP-3", Enabled: true}
+	dp.UsableArea.Width, dp.UsableArea.Height = 2560, 1406
+	hdmi := umbrielOutput{Name: "HDMI-A-1", Enabled: true}
+	hdmi.UsableArea.X, hdmi.UsableArea.Y, hdmi.UsableArea.Width, hdmi.UsableArea.Height = 2560, 230, 1920, 1046
+	got, areas := umbrielRects(wins, []umbrielOutput{dp, hdmi})
+	if want := []rect{{8, 8, 2544, 1390}, {2560, 230, 1000, 500}, {100, 100, 300, 200}}; !slices.Equal(got, want) {
+		t.Errorf("windows: got %v, want %v", got, want)
+	}
+	if want := []rect{{0, 0, 2560, 1406}, {2560, 230, 1920, 1046}}; !slices.Equal(areas, want) {
+		t.Errorf("areas: got %v, want %v", areas, want)
+	}
+}
+
