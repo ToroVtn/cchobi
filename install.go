@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-var hookEvents = []string{"SessionStart", "UserPromptSubmit", "PostToolUse", "Notification", "Stop", "SessionEnd"}
+var hookEvents = []string{"SessionStart", "UserPromptSubmit", "PreCompact", "PostToolUse", "Notification", "Stop", "SessionEnd"}
 
 func claudeSettings() string {
 	return filepath.Join(cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude")), "settings.json")

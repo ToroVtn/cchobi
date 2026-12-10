@@ -517,6 +517,8 @@ func (p *Pet) handle(e map[string]any) {
 	case "UserPromptSubmit", "PostToolUse": // you answered / it's busy again
 		p.working[sid] = now
 		p.dismiss(sid)
+	case "PreCompact": // /compact fires no UserPromptSubmit, but you've been back there
+		p.dismiss(sid)
 	case "Notification", "Stop":
 		delete(p.working, sid)
 		p.dismiss(sid) // re-added, so it becomes the newest

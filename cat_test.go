@@ -87,3 +87,14 @@ func TestFloors(t *testing.T) {
 		t.Fatalf("want the window's top and the two bottom screen edges, got %v", floors)
 	}
 }
+
+// You've been back to a session: its bubble goes, and only its own.
+func TestDismiss(t *testing.T) {
+	for _, event := range []string{"UserPromptSubmit", "PreCompact"} {
+		p := &Pet{working: map[string]float64{}, pending: []*Pending{{session: "a"}, {session: "b"}}}
+		p.handle(map[string]any{"hook_event_name": event, "session_id": "a"})
+		if len(p.pending) != 1 || p.pending[0].session != "b" {
+			t.Errorf("%s: pending %v, want only b", event, p.pending)
+		}
+	}
+}

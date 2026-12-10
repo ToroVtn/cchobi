@@ -141,7 +141,7 @@ Everything she needs is built into the binary: the sprite sheet and her default 
 
 The installer does this for you.
 
-Add the hook to `~/.claude/settings.json` for each of these events: `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Notification`, `Stop`, `SessionEnd`. Here it is for one:
+Add the hook to `~/.claude/settings.json` for each of these events: `SessionStart`, `UserPromptSubmit`, `PreCompact`, `PostToolUse`, `Notification`, `Stop`, `SessionEnd`. Here it is for one:
 
 ```json
 "hooks": {
